@@ -54,3 +54,16 @@ CREATE TABLE IF NOT EXISTS StockTransactions (
     KEY IX_StockTransactions_ProductId (ProductId),
     CONSTRAINT FK_StockTransactions_Products_ProductId FOREIGN KEY (ProductId) REFERENCES Products (Id) ON DELETE CASCADE
 ) CHARACTER SET utf8mb4;
+
+-- Users for JWT login. Passwords are BCrypt hashes (the API seeds 'admin' and 'staff' on first run).
+CREATE TABLE IF NOT EXISTS Users (
+    Id           INT NOT NULL AUTO_INCREMENT,
+    Username     VARCHAR(50)  NOT NULL,
+    PasswordHash VARCHAR(100) NOT NULL,
+    FullName     VARCHAR(100) NOT NULL,
+    Role         VARCHAR(20)  NOT NULL,   -- 'Admin' or 'Staff'
+    IsActive     TINYINT(1)   NOT NULL,
+    CreatedAt    DATETIME(6)  NOT NULL,
+    PRIMARY KEY (Id),
+    UNIQUE KEY IX_Users_Username (Username)
+) CHARACTER SET utf8mb4;

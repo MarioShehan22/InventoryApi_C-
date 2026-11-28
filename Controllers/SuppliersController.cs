@@ -1,12 +1,14 @@
 using InventoryApi.Data;
 using InventoryApi.Dtos;
 using InventoryApi.Models;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace InventoryApi.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/[controller]")]
 public class SuppliersController : ControllerBase
 {
@@ -46,6 +48,7 @@ public class SuppliersController : ControllerBase
     }
 
     /// <summary>Create a supplier.</summary>
+    [Authorize(Roles = Roles.Admin)]
     [HttpPost]
     public async Task<ActionResult<SupplierResponse>> Create([FromBody] SupplierRequest request)
     {
@@ -65,6 +68,7 @@ public class SuppliersController : ControllerBase
     }
 
     /// <summary>Update a supplier.</summary>
+    [Authorize(Roles = Roles.Admin)]
     [HttpPut("{id:int}")]
     public async Task<ActionResult<SupplierResponse>> Update(int id, [FromBody] SupplierRequest request)
     {
@@ -83,6 +87,7 @@ public class SuppliersController : ControllerBase
     }
 
     /// <summary>Delete a supplier. Its products are kept and simply lose the supplier link.</summary>
+    [Authorize(Roles = Roles.Admin)]
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Delete(int id)
     {

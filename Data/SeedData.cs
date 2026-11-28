@@ -4,6 +4,34 @@ namespace InventoryApi.Data;
 
 public static class SeedData
 {
+    /// <summary>Creates the default Admin and Staff accounts when the Users table is empty.</summary>
+    public static void EnsureUsers(AppDbContext db, IConfiguration config, ILogger logger)
+    {
+        if (db.Users.Any()) return;
+
+        var adminPassword = config["SeedUsers:AdminPassword"] ?? "Admin@123";
+        var staffPassword = config["SeedUsers:StaffPassword"] ?? "Staff@123";
+
+        db.Users.AddRange(
+            new AppUser
+            {
+                Username = "admin",
+                PasswordHash = BCrypt.Net.BCrypt.HashPassword(adminPassword),
+                FullName = "System Administrator",
+                Role = Roles.Admin
+            },
+            new AppUser
+            {
+                Username = "staff",
+                PasswordHash = BCrypt.Net.BCrypt.HashPassword(staffPassword),
+                FullName = "Store Staff",
+                Role = Roles.Staff
+            });
+        db.SaveChanges();
+
+        logger.LogWarning("Default users 'admin' and 'staff' were created. Change their passwords after the first login!");
+    }
+
     public static void Initialize(AppDbContext db)
     {
         if (db.Categories.Any()) return;

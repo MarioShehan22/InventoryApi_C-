@@ -11,9 +11,15 @@ public class AppDbContext : DbContext
     public DbSet<Supplier> Suppliers => Set<Supplier>();
     public DbSet<Product> Products => Set<Product>();
     public DbSet<StockTransaction> StockTransactions => Set<StockTransaction>();
+    public DbSet<AppUser> Users => Set<AppUser>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        modelBuilder.Entity<AppUser>(e =>
+        {
+            e.HasIndex(u => u.Username).IsUnique();
+        });
+
         modelBuilder.Entity<Category>(e =>
         {
             e.HasIndex(c => c.Name).IsUnique();

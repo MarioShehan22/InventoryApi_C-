@@ -1,12 +1,14 @@
 using InventoryApi.Data;
 using InventoryApi.Dtos;
 using InventoryApi.Models;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace InventoryApi.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/[controller]")]
 public class ProductsController : ControllerBase
 {
@@ -82,6 +84,7 @@ public class ProductsController : ControllerBase
     }
 
     /// <summary>Create a product (optionally with opening stock).</summary>
+    [Authorize(Roles = Roles.Admin)]
     [HttpPost]
     public async Task<ActionResult<ProductResponse>> Create([FromBody] ProductCreateRequest request)
     {
@@ -128,6 +131,7 @@ public class ProductsController : ControllerBase
     }
 
     /// <summary>Update the details of a product (not its stock quantity).</summary>
+    [Authorize(Roles = Roles.Admin)]
     [HttpPut("{id:int}")]
     public async Task<ActionResult<ProductResponse>> Update(int id, [FromBody] ProductUpdateRequest request)
     {
@@ -159,6 +163,7 @@ public class ProductsController : ControllerBase
     }
 
     /// <summary>Delete a product and its stock history.</summary>
+    [Authorize(Roles = Roles.Admin)]
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Delete(int id)
     {

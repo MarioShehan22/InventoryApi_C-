@@ -1,0 +1,171 @@
+### Works in VS Code (REST Client extension) and Visual Studio / Rider.
+### 1) Change the port to the one printed by `dotnet run`
+### 2) Run the login request, copy "token" from the response into @token below
+@host = http://localhost:5000
+@token = PASTE_TOKEN_HERE
+
+### ---------------- AUTH ----------------
+### Login as Admin (default seed account)
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{ "username": "admin", "password": "Admin@123" }
+
+### Login as Staff (read + stock movements only)
+POST {{host}}/api/auth/login
+Content-Type: application/json
+
+{ "username": "staff", "password": "Staff@123" }
+
+### Who am I?
+GET {{host}}/api/auth/me
+Authorization: Bearer {{token}}
+
+### Change my password
+POST {{host}}/api/auth/change-password
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "currentPassword": "Admin@123", "newPassword": "MyNewPass123" }
+
+### ---------------- USERS (Admin only) ----------------
+GET {{host}}/api/users
+Authorization: Bearer {{token}}
+
+###
+POST {{host}}/api/users
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "username": "kasun", "password": "Kasun12345", "fullName": "Kasun Silva", "role": "Staff" }
+
+###
+PUT {{host}}/api/users/3
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "fullName": "Kasun Silva", "role": "Staff", "isActive": false }
+
+###
+POST {{host}}/api/users/3/reset-password
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "newPassword": "Another12345" }
+
+###
+DELETE {{host}}/api/users/3
+Authorization: Bearer {{token}}
+
+### ---------------- DASHBOARD ----------------
+GET {{host}}/api/dashboard
+Authorization: Bearer {{token}}
+
+### ---------------- CATEGORIES (write = Admin) ----------------
+GET {{host}}/api/categories
+Authorization: Bearer {{token}}
+
+###
+POST {{host}}/api/categories
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "name": "Furniture", "description": "Chairs and desks" }
+
+###
+PUT {{host}}/api/categories/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "name": "Electronics", "description": "Devices, cables and accessories" }
+
+###
+DELETE {{host}}/api/categories/4
+Authorization: Bearer {{token}}
+
+### ---------------- SUPPLIERS (write = Admin) ----------------
+GET {{host}}/api/suppliers
+Authorization: Bearer {{token}}
+
+###
+POST {{host}}/api/suppliers
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "name": "Lanka Wholesale", "contactName": "Kamal", "email": "kamal@lw.example", "phone": "0711234567", "address": "Kandy" }
+
+### ---------------- PRODUCTS (write = Admin) ----------------
+GET {{host}}/api/products?search=cable&page=1&pageSize=10
+Authorization: Bearer {{token}}
+
+###
+GET {{host}}/api/products?lowStock=true
+Authorization: Bearer {{token}}
+
+###
+GET {{host}}/api/products/1
+Authorization: Bearer {{token}}
+
+###
+POST {{host}}/api/products
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "sku": "FUR-001",
+  "name": "Office Chair",
+  "description": "Ergonomic chair",
+  "categoryId": 1,
+  "supplierId": 1,
+  "unitPrice": 18500,
+  "reorderLevel": 3,
+  "quantityInStock": 10
+}
+
+###
+PUT {{host}}/api/products/1
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "sku": "ELEC-001",
+  "name": "USB-C Cable 1m (braided)",
+  "description": null,
+  "categoryId": 1,
+  "supplierId": 1,
+  "unitPrice": 950,
+  "reorderLevel": 10
+}
+
+###
+GET {{host}}/api/products/1/transactions
+Authorization: Bearer {{token}}
+
+###
+DELETE {{host}}/api/products/5
+Authorization: Bearer {{token}}
+
+### ---------------- STOCK (Admin and Staff) ----------------
+GET {{host}}/api/stock?productId=1&page=1&pageSize=20
+Authorization: Bearer {{token}}
+
+###
+POST {{host}}/api/stock
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "productId": 1, "type": "StockIn", "quantity": 25, "note": "Invoice #1024" }
+
+###
+POST {{host}}/api/stock
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "productId": 1, "type": "StockOut", "quantity": 5, "note": "Sale #881" }
+
+###
+POST {{host}}/api/stock
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "productId": 1, "type": "Adjustment", "quantity": 42, "note": "Stock count" }

@@ -1,12 +1,14 @@
 using InventoryApi.Data;
 using InventoryApi.Dtos;
 using InventoryApi.Models;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace InventoryApi.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/[controller]")]
 public class CategoriesController : ControllerBase
 {
@@ -43,6 +45,7 @@ public class CategoriesController : ControllerBase
     }
 
     /// <summary>Create a category.</summary>
+    [Authorize(Roles = Roles.Admin)]
     [HttpPost]
     public async Task<ActionResult<CategoryResponse>> Create([FromBody] CategoryRequest request)
     {
@@ -59,6 +62,7 @@ public class CategoriesController : ControllerBase
     }
 
     /// <summary>Update a category.</summary>
+    [Authorize(Roles = Roles.Admin)]
     [HttpPut("{id:int}")]
     public async Task<ActionResult<CategoryResponse>> Update(int id, [FromBody] CategoryRequest request)
     {
@@ -78,6 +82,7 @@ public class CategoriesController : ControllerBase
     }
 
     /// <summary>Delete a category (only if it has no products).</summary>
+    [Authorize(Roles = Roles.Admin)]
     [HttpDelete("{id:int}")]
     public async Task<IActionResult> Delete(int id)
     {
