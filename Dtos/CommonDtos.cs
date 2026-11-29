@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace InventoryApi.Dtos;
 
 public class PagedResult<T>

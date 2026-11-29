@@ -1,6 +1,8 @@
 using InventoryApi.Data;
 using InventoryApi.Dtos;
+using InventoryApi.Extensions;
 using InventoryApi.Models;
+using InventoryApi.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -10,11 +12,16 @@ namespace InventoryApi.Controllers;
 [ApiController]
 [Authorize]
 [Route("api/[controller]")]
-public class StockController : ControllerBase
+public class StockController : ApiBase
 {
     private readonly AppDbContext _db;
+    private readonly StockService _stock;
 
-    public StockController(AppDbContext db) => _db = db;
+    public StockController(AppDbContext db, StockService stock)
+    {
+        _db = db;
+        _stock = stock;
+    }
 
     /// <summary>List stock movements (newest first) with optional filters and paging.</summary>
     [HttpGet]
@@ -24,9 +31,6 @@ public class StockController : ControllerBase
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20)
     {
-        page = Math.Max(page, 1);
-        pageSize = Math.Clamp(pageSize, 1, 100);
-
         var query = _db.StockTransactions.AsNoTracking().AsQueryable();
 
         if (productId.HasValue)
@@ -34,114 +38,60 @@ public class StockController : ControllerBase
         if (type.HasValue)
             query = query.Where(t => t.Type == type.Value);
 
-        var total = await query.CountAsync();
-        var items = await query
+        return await query
             .OrderByDescending(t => t.CreatedAt)
             .ThenByDescending(t => t.Id)
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
             .Select(StockTransactionResponse.Projection)
-            .ToListAsync();
-
-        return new PagedResult<StockTransactionResponse>
-        {
-            Items = items,
-            Page = page,
-            PageSize = pageSize,
-            TotalCount = total
-        };
+            .ToPagedAsync(page, pageSize);
     }
 
     /// <summary>
     /// Record a stock movement.
-    /// StockIn adds, StockOut removes (409 if not enough stock),
-    /// Adjustment sets the quantity to the new total you send.
+    /// StockIn adds (batch products need a batchNumber), StockOut removes first-expiry-first (409 if not enough),
+    /// Adjustment sets the new total (batch products: of the given batch).
     /// </summary>
     [HttpPost]
     public async Task<ActionResult<StockMovementResponse>> Create([FromBody] StockMovementRequest request)
     {
         var type = request.Type!.Value;
-        var qty = request.Quantity;
 
-        if (type != StockTransactionType.Adjustment && qty < 1)
+        if (type != StockTransactionType.Adjustment && request.Quantity < 1)
         {
             ModelState.AddModelError(nameof(request.Quantity), "Quantity must be at least 1.");
             return ValidationProblem(ModelState);
         }
 
-        var product = await _db.Products
-            .AsNoTracking()
-            .Where(p => p.Id == request.ProductId)
-            .Select(p => new { p.Id, p.Name })
-            .FirstOrDefaultAsync();
-
-        if (product == null)
-            return NotFound(new ProblemDetails { Title = "Product not found.", Status = 404 });
+        if (!await _db.Products.AnyAsync(p => p.Id == request.ProductId))
+            return Problem404("Product not found.");
 
         await using var tx = await _db.Database.BeginTransactionAsync();
 
-        // Atomic UPDATE statements, so two simultaneous requests can never oversell stock.
+        StockMovementResult result;
         if (type == StockTransactionType.StockIn)
-        {
-            await _db.Products
-                .Where(p => p.Id == request.ProductId)
-                .ExecuteUpdateAsync(s => s.SetProperty(p => p.QuantityInStock, p => p.QuantityInStock + qty));
-        }
+            result = await _stock.StockInAsync(request.ProductId, request.Quantity, request.Note,
+                request.BatchNumber, request.ExpiryDate, "Manual", null);
         else if (type == StockTransactionType.StockOut)
-        {
-            var affected = await _db.Products
-                .Where(p => p.Id == request.ProductId && p.QuantityInStock >= qty)
-                .ExecuteUpdateAsync(s => s.SetProperty(p => p.QuantityInStock, p => p.QuantityInStock - qty));
-
-            if (affected == 0)
-            {
-                var available = await _db.Products
-                    .Where(p => p.Id == request.ProductId)
-                    .Select(p => p.QuantityInStock)
-                    .FirstAsync();
-
-                return Conflict(new ProblemDetails
-                {
-                    Title = "Not enough stock.",
-                    Detail = $"Requested {qty}, but only {available} available.",
-                    Status = 409
-                });
-            }
-        }
+            result = await _stock.StockOutAsync(request.ProductId, request.Quantity, request.Note, "Manual", null);
         else
-        {
-            await _db.Products
-                .Where(p => p.Id == request.ProductId)
-                .ExecuteUpdateAsync(s => s.SetProperty(p => p.QuantityInStock, qty));
-        }
+            result = await _stock.AdjustAsync(request.ProductId, request.Quantity, request.Note,
+                request.BatchNumber, null, "Manual", null);
 
-        var transaction = new StockTransaction
-        {
-            ProductId = request.ProductId,
-            Type = type,
-            Quantity = qty,
-            Note = request.Note,
-            CreatedAt = DateTime.UtcNow
-        };
-        _db.StockTransactions.Add(transaction);
         await _db.SaveChangesAsync();
-
-        var newQty = await _db.Products
-            .Where(p => p.Id == request.ProductId)
-            .Select(p => p.QuantityInStock)
-            .FirstAsync();
-
         await tx.CommitAsync();
 
         var response = new StockMovementResponse
         {
-            TransactionId = transaction.Id,
-            ProductId = product.Id,
-            ProductName = product.Name,
+            TransactionIds = result.Transactions.Select(t => t.Id).ToList(),
+            ProductId = result.Product.Id,
+            ProductName = result.Product.Name,
             Type = type,
-            Quantity = qty,
-            NewQuantityInStock = newQty,
-            CreatedAt = transaction.CreatedAt
+            Quantity = request.Quantity,
+            Batches = result.Transactions
+                .Where(t => t.Batch != null)
+                .Select(t => new BatchAllocation { BatchNumber = t.Batch!.BatchNumber, Quantity = t.Quantity })
+                .ToList(),
+            NewQuantityInStock = result.NewQuantity,
+            CreatedAt = result.Transactions.First().CreatedAt
         };
 
         return StatusCode(StatusCodes.Status201Created, response);

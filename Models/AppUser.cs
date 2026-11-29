@@ -20,5 +20,13 @@ public class AppUser
 
     public bool IsActive { get; set; } = true;
 
+    /// <summary>Consecutive failed logins since the last success.</summary>
+    public int FailedLoginCount { get; set; }
+
+    /// <summary>When set and in the future, the account is locked.</summary>
+    public DateTime? LockoutEnd { get; set; }
+
+    public DateTime? LastLoginAt { get; set; }
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }

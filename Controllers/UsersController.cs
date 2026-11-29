@@ -13,11 +13,16 @@ namespace InventoryApi.Controllers;
 [ApiController]
 [Route("api/[controller]")]
 [Authorize(Roles = Roles.Admin)]
-public class UsersController : ControllerBase
+public class UsersController : ApiBase
 {
     private readonly AppDbContext _db;
+    private readonly IAuditService _audit;
 
-    public UsersController(AppDbContext db) => _db = db;
+    public UsersController(AppDbContext db, IAuditService audit)
+    {
+        _db = db;
+        _audit = audit;
+    }
 
     /// <summary>List all users.</summary>
     [HttpGet]
@@ -54,7 +59,7 @@ public class UsersController : ControllerBase
 
         var username = request.Username.Trim();
         if (await _db.Users.AnyAsync(u => u.Username == username))
-            return Conflict(new ProblemDetails { Title = "This username is already taken.", Status = 409 });
+            return Problem409("This username is already taken.");
 
         var user = new AppUser
         {
@@ -72,7 +77,7 @@ public class UsersController : ControllerBase
         return CreatedAtAction(nameof(GetById), new { id = user.Id }, response);
     }
 
-    /// <summary>Update name, role or active status.</summary>
+    /// <summary>Update name, role or active status. Changing the role or deactivating logs the user out.</summary>
     [HttpPut("{id:int}")]
     public async Task<ActionResult<UserResponse>> Update(int id, [FromBody] UserUpdateRequest request)
     {
@@ -83,22 +88,22 @@ public class UsersController : ControllerBase
                                && (request.Role != Roles.Admin || !request.IsActive);
 
         if (losesAdminAccess && await IsLastActiveAdmin(user.Id))
-            return Conflict(new ProblemDetails
-            {
-                Title = "You cannot demote or deactivate the last active Admin.",
-                Status = 409
-            });
+            return Problem409("You cannot demote or deactivate the last active Admin.");
+
+        var sessionsInvalid = user.Role != request.Role || (user.IsActive && !request.IsActive);
 
         user.FullName = request.FullName.Trim();
         user.Role = request.Role;
         user.IsActive = request.IsActive;
         await _db.SaveChangesAsync();
 
+        if (sessionsInvalid) await _db.RevokeAllRefreshTokensAsync(user.Id);
+
         var response = await Query(id);
         return response!;
     }
 
-    /// <summary>Set a new password for a user.</summary>
+    /// <summary>Set a new password for a user. Their refresh tokens are revoked.</summary>
     [HttpPost("{id:int}/reset-password")]
     public async Task<IActionResult> ResetPassword(int id, [FromBody] ResetPasswordRequest request)
     {
@@ -114,6 +119,33 @@ public class UsersController : ControllerBase
 
         user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.NewPassword);
         await _db.SaveChangesAsync();
+        await _db.RevokeAllRefreshTokensAsync(user.Id);
+        await _audit.LogAsync("PasswordReset", "AppUser", user.Id.ToString(), $"Password reset for '{user.Username}'");
+        return NoContent();
+    }
+
+    /// <summary>Unlock an account that was locked after too many failed logins.</summary>
+    [HttpPost("{id:int}/unlock")]
+    public async Task<IActionResult> Unlock(int id)
+    {
+        var user = await _db.Users.FindAsync(id);
+        if (user == null) return NotFound();
+
+        user.LockoutEnd = null;
+        user.FailedLoginCount = 0;
+        await _db.SaveChangesAsync();
+        await _audit.LogAsync("AccountUnlocked", "AppUser", user.Id.ToString(), $"Unlocked '{user.Username}'");
+        return NoContent();
+    }
+
+    /// <summary>Force a user to log in again (revokes all their refresh tokens).</summary>
+    [HttpPost("{id:int}/revoke-sessions")]
+    public async Task<IActionResult> RevokeSessions(int id)
+    {
+        if (!await _db.Users.AnyAsync(u => u.Id == id)) return NotFound();
+
+        await _db.RevokeAllRefreshTokensAsync(id);
+        await _audit.LogAsync("SessionsRevoked", "AppUser", id.ToString());
         return NoContent();
     }
 
@@ -125,10 +157,10 @@ public class UsersController : ControllerBase
         if (user == null) return NotFound();
 
         if (User.GetUserId() == id)
-            return Conflict(new ProblemDetails { Title = "You cannot delete your own account.", Status = 409 });
+            return Problem409("You cannot delete your own account.");
 
         if (user.Role == Roles.Admin && user.IsActive && await IsLastActiveAdmin(user.Id))
-            return Conflict(new ProblemDetails { Title = "You cannot delete the last active Admin.", Status = 409 });
+            return Problem409("You cannot delete the last active Admin.");
 
         _db.Users.Remove(user);
         await _db.SaveChangesAsync();

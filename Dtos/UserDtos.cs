@@ -46,6 +46,9 @@ public class UserResponse
     public string FullName { get; set; } = string.Empty;
     public string Role { get; set; } = string.Empty;
     public bool IsActive { get; set; }
+    public bool IsLocked { get; set; }
+    public DateTime? LockoutEnd { get; set; }
+    public DateTime? LastLoginAt { get; set; }
     public DateTime CreatedAt { get; set; }
 
     public static readonly Expression<Func<AppUser, UserResponse>> Projection = u => new UserResponse
@@ -55,6 +58,9 @@ public class UserResponse
         FullName = u.FullName,
         Role = u.Role,
         IsActive = u.IsActive,
+        IsLocked = u.LockoutEnd != null && u.LockoutEnd > DateTime.UtcNow,
+        LockoutEnd = u.LockoutEnd,
+        LastLoginAt = u.LastLoginAt,
         CreatedAt = u.CreatedAt
     };
 }

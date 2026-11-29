@@ -1,34 +1,50 @@
 ### Works in VS Code (REST Client extension) and Visual Studio / Rider.
 ### 1) Change the port to the one printed by `dotnet run`
-### 2) Run the login request, copy "token" from the response into @token below
+### 2) Run a login request, copy "token" (and "refreshToken") into the variables below
 @host = http://localhost:5000
-@token = PASTE_TOKEN_HERE
+@token = PASTE_ACCESS_TOKEN_HERE
+@refreshToken = PASTE_REFRESH_TOKEN_HERE
 
-### ---------------- AUTH ----------------
-### Login as Admin (default seed account)
+### ================= AUTH =================
 POST {{host}}/api/auth/login
 Content-Type: application/json
 
 { "username": "admin", "password": "Admin@123" }
 
-### Login as Staff (read + stock movements only)
+###
 POST {{host}}/api/auth/login
 Content-Type: application/json
 
 { "username": "staff", "password": "Staff@123" }
 
-### Who am I?
+### Get a new access token (the old refresh token is revoked, a new one is returned)
+POST {{host}}/api/auth/refresh
+Content-Type: application/json
+
+{ "refreshToken": "{{refreshToken}}" }
+
+### Log out of this device
+POST {{host}}/api/auth/logout
+Content-Type: application/json
+
+{ "refreshToken": "{{refreshToken}}" }
+
+###
+POST {{host}}/api/auth/logout-all
+Authorization: Bearer {{token}}
+
+###
 GET {{host}}/api/auth/me
 Authorization: Bearer {{token}}
 
-### Change my password
+###
 POST {{host}}/api/auth/change-password
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
 { "currentPassword": "Admin@123", "newPassword": "MyNewPass123" }
 
-### ---------------- USERS (Admin only) ----------------
+### ================= USERS (Admin) =================
 GET {{host}}/api/users
 Authorization: Bearer {{token}}
 
@@ -39,133 +55,266 @@ Content-Type: application/json
 
 { "username": "kasun", "password": "Kasun12345", "fullName": "Kasun Silva", "role": "Staff" }
 
-###
-PUT {{host}}/api/users/3
-Authorization: Bearer {{token}}
-Content-Type: application/json
-
-{ "fullName": "Kasun Silva", "role": "Staff", "isActive": false }
-
-###
-POST {{host}}/api/users/3/reset-password
-Authorization: Bearer {{token}}
-Content-Type: application/json
-
-{ "newPassword": "Another12345" }
-
-###
-DELETE {{host}}/api/users/3
+### Unlock an account locked after too many failed logins
+POST {{host}}/api/users/3/unlock
 Authorization: Bearer {{token}}
 
-### ---------------- DASHBOARD ----------------
+###
+POST {{host}}/api/users/3/revoke-sessions
+Authorization: Bearer {{token}}
+
+### ================= DASHBOARD =================
 GET {{host}}/api/dashboard
 Authorization: Bearer {{token}}
 
-### ---------------- CATEGORIES (write = Admin) ----------------
-GET {{host}}/api/categories
+### ================= PRODUCTS =================
+GET {{host}}/api/products?search=milk&page=1&pageSize=10
+Authorization: Bearer {{token}}
+
+### Scan a barcode
+GET {{host}}/api/products/barcode/4790000000042
+Authorization: Bearer {{token}}
+
+### Barcode (Code128) label as SVG - open in a browser or <img> tag (needs the Authorization header)
+GET {{host}}/api/products/1/label?type=barcode&width=300&height=120
+Authorization: Bearer {{token}}
+
+### QR code label
+GET {{host}}/api/products/1/label?type=qr&width=200
 Authorization: Bearer {{token}}
 
 ###
-POST {{host}}/api/categories
-Authorization: Bearer {{token}}
-Content-Type: application/json
-
-{ "name": "Furniture", "description": "Chairs and desks" }
-
-###
-PUT {{host}}/api/categories/1
-Authorization: Bearer {{token}}
-Content-Type: application/json
-
-{ "name": "Electronics", "description": "Devices, cables and accessories" }
-
-###
-DELETE {{host}}/api/categories/4
+POST {{host}}/api/products/1/barcode/generate
 Authorization: Bearer {{token}}
 
-### ---------------- SUPPLIERS (write = Admin) ----------------
-GET {{host}}/api/suppliers
+### Batches of a batch-tracked product (4 = Fresh Milk in the sample data)
+GET {{host}}/api/products/4/batches
 Authorization: Bearer {{token}}
 
-###
-POST {{host}}/api/suppliers
-Authorization: Bearer {{token}}
-Content-Type: application/json
-
-{ "name": "Lanka Wholesale", "contactName": "Kamal", "email": "kamal@lw.example", "phone": "0711234567", "address": "Kandy" }
-
-### ---------------- PRODUCTS (write = Admin) ----------------
-GET {{host}}/api/products?search=cable&page=1&pageSize=10
-Authorization: Bearer {{token}}
-
-###
-GET {{host}}/api/products?lowStock=true
-Authorization: Bearer {{token}}
-
-###
-GET {{host}}/api/products/1
-Authorization: Bearer {{token}}
-
-###
+### New batch-tracked product with opening stock
 POST {{host}}/api/products
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
-  "sku": "FUR-001",
-  "name": "Office Chair",
-  "description": "Ergonomic chair",
-  "categoryId": 1,
+  "sku": "GRO-002",
+  "barcode": "4790000000059",
+  "name": "Yoghurt Cup 80g",
+  "categoryId": 3,
   "supplierId": 1,
-  "unitPrice": 18500,
-  "reorderLevel": 3,
-  "quantityInStock": 10
+  "unitPrice": 120,
+  "costPrice": 85,
+  "reorderLevel": 20,
+  "trackBatches": true,
+  "quantityInStock": 100,
+  "batchNumber": "YOG-2026-01",
+  "expiryDate": "2027-01-31"
 }
 
+### ================= STOCK =================
+POST {{host}}/api/stock
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "productId": 1, "type": "StockIn", "quantity": 25, "note": "Manual receipt" }
+
+### Batch product: StockIn needs batchNumber (+ expiryDate for a new batch)
+POST {{host}}/api/stock
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "productId": 4, "type": "StockIn", "quantity": 40, "batchNumber": "MILK-C", "expiryDate": "2027-02-15" }
+
+### StockOut picks batches first-expiry-first automatically
+POST {{host}}/api/stock
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "productId": 4, "type": "StockOut", "quantity": 35, "note": "Shop sale" }
+
+### Adjustment sets the new total (batch products: of the given batch)
+POST {{host}}/api/stock
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "productId": 4, "type": "Adjustment", "quantity": 28, "batchNumber": "MILK-B", "note": "Damaged units" }
+
 ###
-PUT {{host}}/api/products/1
+GET {{host}}/api/stock?productId=4&page=1&pageSize=20
+Authorization: Bearer {{token}}
+
+### ================= PURCHASE ORDERS =================
+POST {{host}}/api/purchaseorders
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
 {
-  "sku": "ELEC-001",
-  "name": "USB-C Cable 1m (braided)",
-  "description": null,
-  "categoryId": 1,
   "supplierId": 1,
-  "unitPrice": 950,
-  "reorderLevel": 10
+  "expectedDate": "2026-12-20",
+  "note": "Monthly restock",
+  "lines": [
+    { "productId": 2, "quantityOrdered": 20 },
+    { "productId": 4, "quantityOrdered": 60, "unitCost": 345 }
+  ]
 }
 
 ###
-GET {{host}}/api/products/1/transactions
+POST {{host}}/api/purchaseorders/1/order
 Authorization: Bearer {{token}}
 
-###
-DELETE {{host}}/api/products/5
-Authorization: Bearer {{token}}
-
-### ---------------- STOCK (Admin and Staff) ----------------
-GET {{host}}/api/stock?productId=1&page=1&pageSize=20
-Authorization: Bearer {{token}}
-
-###
-POST {{host}}/api/stock
+### Receive goods (lineId = id of the order line, see GET /api/purchaseorders/1)
+POST {{host}}/api/purchaseorders/1/receive
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
-{ "productId": 1, "type": "StockIn", "quantity": 25, "note": "Invoice #1024" }
+{
+  "note": "Delivery note #5521",
+  "lines": [
+    { "lineId": 1, "quantity": 20 },
+    { "lineId": 2, "quantity": 30, "batchNumber": "MILK-D", "expiryDate": "2027-03-01" }
+  ]
+}
 
 ###
-POST {{host}}/api/stock
+GET {{host}}/api/purchaseorders?status=PartiallyReceived
+Authorization: Bearer {{token}}
+
+###
+POST {{host}}/api/purchaseorders/from-low-stock
+Authorization: Bearer {{token}}
+
+### ================= CUSTOMERS =================
+POST {{host}}/api/customers
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
-{ "productId": 1, "type": "StockOut", "quantity": 5, "note": "Sale #881" }
+{ "name": "Perera Stores", "phone": "0712345678", "address": "Negombo", "email": "perera@example.com" }
 
-###
-POST {{host}}/api/stock
+### ================= SALES ORDERS + INVOICES =================
+POST {{host}}/api/salesorders
 Authorization: Bearer {{token}}
 Content-Type: application/json
 
-{ "productId": 1, "type": "Adjustment", "quantity": 42, "note": "Stock count" }
+{
+  "customerId": 1,
+  "note": "Counter sale",
+  "discountAmount": 100,
+  "taxRate": 8,
+  "lines": [
+    { "productId": 1, "quantity": 3 },
+    { "productId": 4, "quantity": 10, "unitPrice": 450 }
+  ]
+}
+
+### Confirm = deduct stock + create invoice (due in 14 days)
+POST {{host}}/api/salesorders/1/confirm?dueInDays=14
+Authorization: Bearer {{token}}
+
+###
+POST {{host}}/api/salesorders/1/cancel
+Authorization: Bearer {{token}}
+
+###
+GET {{host}}/api/invoices?status=Unpaid&overdueOnly=false
+Authorization: Bearer {{token}}
+
+###
+GET {{host}}/api/invoices/1
+Authorization: Bearer {{token}}
+
+### Printable invoice PDF
+GET {{host}}/api/invoices/1/pdf
+Authorization: Bearer {{token}}
+
+###
+POST {{host}}/api/invoices/1/payments
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "amount": 1000, "method": "Cash", "reference": "Receipt 77" }
+
+### ================= STOCK TAKE =================
+POST {{host}}/api/stocktakes
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "note": "Monthly count", "categoryId": 3 }
+
+### Enter counts (lineId from GET /api/stocktakes/1)
+PUT {{host}}/api/stocktakes/1/counts
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{ "counts": [ { "lineId": 1, "countedQuantity": 58 }, { "lineId": 2, "countedQuantity": 27 } ] }
+
+###
+GET {{host}}/api/stocktakes/1
+Authorization: Bearer {{token}}
+
+### Admin: apply differences as stock adjustments
+POST {{host}}/api/stocktakes/1/complete
+Authorization: Bearer {{token}}
+
+### ================= ALERTS =================
+GET {{host}}/api/alerts?status=open
+Authorization: Bearer {{token}}
+
+###
+GET {{host}}/api/alerts/summary
+Authorization: Bearer {{token}}
+
+###
+POST {{host}}/api/alerts/1/acknowledge
+Authorization: Bearer {{token}}
+
+### Admin: run the check now (also sends email / Telegram when configured)
+POST {{host}}/api/alerts/check-now
+Authorization: Bearer {{token}}
+
+### ================= REPORTS  (?format=json|xlsx|pdf|csv) =================
+GET {{host}}/api/reports/stock-valuation?format=xlsx
+Authorization: Bearer {{token}}
+
+###
+GET {{host}}/api/reports/low-stock?format=pdf
+Authorization: Bearer {{token}}
+
+###
+GET {{host}}/api/reports/reorder-suggestions
+Authorization: Bearer {{token}}
+
+###
+GET {{host}}/api/reports/expiring?days=45&format=xlsx
+Authorization: Bearer {{token}}
+
+###
+GET {{host}}/api/reports/stock-movements?from=2026-11-01&to=2026-11-30&format=csv
+Authorization: Bearer {{token}}
+
+###
+GET {{host}}/api/reports/sales?from=2026-11-01&to=2026-11-30&format=pdf
+Authorization: Bearer {{token}}
+
+###
+GET {{host}}/api/reports/top-selling?top=10
+Authorization: Bearer {{token}}
+
+### Admin only
+GET {{host}}/api/reports/profit?from=2026-11-01&to=2026-11-30&format=xlsx
+Authorization: Bearer {{token}}
+
+###
+GET {{host}}/api/reports/purchases?format=xlsx
+Authorization: Bearer {{token}}
+
+### ================= AUDIT LOG (Admin) =================
+GET {{host}}/api/audit-logs?entity=Product&page=1&pageSize=20
+Authorization: Bearer {{token}}
+
+###
+GET {{host}}/api/audit-logs?action=LoginFailed
+Authorization: Bearer {{token}}
+
+###
+GET {{host}}/api/audit-logs?username=staff&from=2026-11-01
+Authorization: Bearer {{token}}
